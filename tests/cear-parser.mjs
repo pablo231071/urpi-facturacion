@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {code} from '../automation/cear-parser.mjs';
+import {code as sender} from '../automation/send-movement.mjs';
+const tabla='<table><tr><th>Nombre y Apellidos</th><th>Fecha Nac.</th></tr><tr><td>Ana Ejemplo</td><td>01/01/1990</td></tr><tr><td>Carlos Ejemplo</td><td>01/01/2014</td></tr></table>';
+const body='Buenos días,\nSe informa del CAMBIO DE HOSTAL de HOSTERÍA a MILEMA (hab 2) a día de hoy 21/12/2026, de:\nNombre y Apellidos\nFecha Nac.';
+const base={subject:'CAMBIO HOSTAL',from:'ejemplo@cear.es',body,html:'<p>'+body+'</p>'+tabla};
+let n=0;
+let r=await code(base);assert.equal(r.ok,true);assert.equal(r.tipo,'TRASLADO');assert.equal(r.hostalOrigen,'La Hostería');assert.equal(r.hostal,'Milema');assert.equal(r.fecha,'2026-12-21');assert.equal(r.personas.length,2);n++;
+r=await code({...base,body:'Revocamos cambio de hostal, se queda de momento.\n_________\nDe: Ejemplo\n'+body,html:'<p>Revocamos cambio.</p><div id="divRplyFwdMsg">'+tabla});assert.equal(r.ok,false);assert.equal(r.requiereRevision,true);n++;
+r=await code({...base,body:body.replace('la','la').replace('de HOSTERÍA a MILEMA','a MILEMA')});assert.equal(r.ok,false);n++;
+r=await code({...base,body:body.replace('21/12/2026','hoy')});assert.equal(r.ok,false);n++;
+r=await code({...base,from:'unknown@example.com'});assert.equal(r.ok,false);assert.notEqual(r.requiereRevision,true);n++;
+r=await code({...base,html:base.html.replace('01/01/2014','sin fecha')});assert.equal(r.ok,false);n++;
+r=await code({...base,html:base.html.replace('Carlos Ejemplo','Ana Ejemplo')});assert.equal(r.ok,true);assert.equal(r.personas.length,2);n++;
+for(const tipo of ['INICIO','FIN']){r=await code({subject:tipo+' DE ESTANCIA MILEMA 21/12/2026',from:'ejemplo@cear.es',body:'',html:tabla});assert.equal(r.ok,true);assert.equal(r.tipo,tipo);assert.equal(r.personas.length,2);n++;}
+r=await code({...base,subject:'OCUPACIÓN SEMANAL'});assert.equal(r.ok,false);n++;
+let requests=[];globalThis.fetch=async (url,options)=>{requests.push([url,JSON.parse(options.body)]);return {ok:true,json:async()=>({ok:true,quincena:'2026_12_2',procesados:[]})}};
+const t=await code(base);await sender({...t,secret:'synthetic'});assert.equal(requests[0][0].endsWith('/api/traslado'),true);assert.equal(requests[0][1].hostalOrigen,'La Hostería');n++;
+await assert.rejects(sender({ok:false,requiereRevision:true,motivo:'Revocado',secret:'synthetic'}),/REVISIÓN MANUAL/);assert.equal(requests.length,1);n++;
+await sender({ok:true,tipo:'INICIO',hostal:'Milema',fecha:'2026-12-21',personas:t.personas,secret:'synthetic'});assert.equal(requests[1][0].endsWith('/api/movimiento'),true);n++;
+console.log('Parser y envío: '+n+' pruebas correctas sin enviar peticiones de red');
