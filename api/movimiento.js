@@ -39,7 +39,9 @@ const PALABRAS_DE_PROSA = new Set([
 
 function normalizarNombre(valor) {
   return String(valor || '')
+    .replace(/\s*\*+\s*$/, '')
     .replace(/\s*\(\s*\d+\s*a[ñn]os?\s*\)\s*$/i, '')
+    .replace(/\s*\*+\s*$/, '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ')
