@@ -418,7 +418,7 @@ textarea{resize:vertical;min-height:130px;font-family:'JetBrains Mono',monospace
   <div class="card">
     <div class="card-title">Numeración y tarifas</div>
     <div class="g4" style="margin-bottom:10px">
-      <div class="fg"><label>Nº factura inicial</label><input type="number" id="cfgNum" value="3961" onchange="guardarNumeroFacturaPeriodo()"></div>
+      <div class="fg"><label>Nº factura inicial</label><input type="number" id="cfgNum" min="1" step="1" placeholder="Indica el número disponible" onchange="guardarNumeroFacturaPeriodo()"></div>
       <div class="fg"><label>Año (2 dígitos)</label><input type="number" id="cfgAno" value="26"></div>
       <div class="fg"><label>Pensión completa (€/día)</label><input type="number" id="cfgTar" value="43.58" step="0.01"></div>
       <div class="fg"><label>IGIC (%)</label><input type="number" id="cfgIgic" value="7" step="0.1"></div>
@@ -586,19 +586,31 @@ const NUMERO_FACTURA_INICIAL_POR_QUINCENA={
 function facturaKey(){return `urpi_factura_inicial_${qKey()}`;}
 function cargarNumeroFacturaPeriodo(){
   const el=document.getElementById('cfgNum');if(!el)return;
-  const guardado=parseInt(localStorage.getItem(facturaKey()));
+  const guardado=Number(localStorage.getItem(facturaKey()));
   const sugerido=NUMERO_FACTURA_INICIAL_POR_QUINCENA[qKey()];
-  // Migra el número guardado antes de conocer la numeración real de la
-  // segunda quincena de octubre. Después se respetan los cambios manuales.
+  const ano=document.getElementById('cfgAno');if(ano)ano.value=String(S.qAno).slice(-2);
+  // No arrastrar a otra quincena un número que ya se ha utilizado.
   const numeroAntiguoOctubre2=qKey()==='2026_10_2'&&guardado===3961;
-  if(Number.isFinite(sugerido)&&(!Number.isFinite(guardado)||numeroAntiguoOctubre2)){
+  const numeroAntiguoDiciembre2=qKey()==='2026_12_2'&&guardado===3961;
+  el.placeholder=qKey()==='2026_12_2'?'Confirmar número disponible (3998 si procede)':'Indica el número disponible';
+  if(Number.isInteger(guardado)&&guardado>0&&!numeroAntiguoOctubre2&&!numeroAntiguoDiciembre2){
+    el.value=guardado;
+  }else if(Number.isInteger(sugerido)&&sugerido>0){
     el.value=sugerido;
     localStorage.setItem(facturaKey(),String(sugerido));
-  }else if(Number.isFinite(guardado))el.value=guardado;
+  }else{
+    el.value='';
+    localStorage.removeItem(facturaKey());
+  }
 }
 function guardarNumeroFacturaPeriodo(){
-  const valor=parseInt(document.getElementById('cfgNum')?.value);
-  if(Number.isFinite(valor))localStorage.setItem(facturaKey(),String(valor));
+  const valor=Number(document.getElementById('cfgNum')?.value);
+  if(Number.isInteger(valor)&&valor>0)localStorage.setItem(facturaKey(),String(valor));
+  else localStorage.removeItem(facturaKey());
+}
+function numeroFacturaValido(){
+  const n=Number(document.getElementById('cfgNum')?.value);
+  return Number.isInteger(n)&&n>0&&!(qKey()==='2026_12_2'&&n<=3997);
 }
 
 const ORDEN_HOSTALES_FACTURA=['La Hostería','Milema','Mencey'];
@@ -741,6 +753,7 @@ async function cambiarQ(){
     document.getElementById('sA').value=S.qAno;
     document.getElementById('qRange').textContent=fmt(S.qIni)+' → '+fmt(S.qFin);
     aplicarTarifasPeriodo();
+    cargarNumeroFacturaPeriodo();
     actualizarUI();
   }
 }
@@ -1781,6 +1794,7 @@ function renderR(){
 }
 
 function verPreview(){
+  if(!numeroFacturaValido()){document.getElementById('genPreview').innerHTML='<div class="msg msg-warn">Indica y confirma el primer número de factura disponible para esta quincena.</div>';return;}
   const facturables=S.huespedes.filter(esFacturableEnPeriodo);
   if(!facturables.length){document.getElementById('genPreview').innerHTML='<div class="msg msg-warn">No hay estancias facturables en este periodo.</div>';return;}
   const byH={};facturables.forEach(h=>{if(!byH[h.hostal])byH[h.hostal]=[];byH[h.hostal].push(h);});
@@ -1804,6 +1818,7 @@ function verPreview(){
 }
 
 async function generarExcel(){
+  if(!numeroFacturaValido()){document.getElementById('genResult').innerHTML='<div class="msg msg-err">Indica y confirma el primer número de factura disponible para esta quincena.</div>';return;}
   const facturables=S.huespedes.filter(esFacturableEnPeriodo);
   if(!facturables.length){document.getElementById('genResult').innerHTML='<div class="msg msg-err">No hay estancias facturables en este periodo.</div>';return;}
   if(typeof ExcelJS==='undefined'){document.getElementById('genResult').innerHTML='<div class="msg msg-err">La librería Excel aún carga. Espera unos segundos e intenta de nuevo.</div>';return;}
