@@ -560,11 +560,20 @@ function qKey(){return `${S.qAno}_${S.qMes}_${S.qTipo}`;}
 
 // Festivos oficiales que afectan al snack escolar. Los días locales o de
 // libre disposición continúan pudiéndose añadir manualmente en "Festivos".
-const FESTIVOS_SNACK_OFICIALES=new Set(['2026-10-12']);
+// Calendario escolar de Canarias 2026-2027: BOC n.º 75, 20/04/2026,
+// Resolución de 10/04/2026 (Navidad: 23/12/2026–08/01/2027, inclusive).
+// Los fines de semana ya se excluyen automáticamente.
+const FESTIVOS_SNACK_OFICIALES=new Set([
+  '2026-10-12',
+  '2026-12-23','2026-12-24','2026-12-25','2026-12-28',
+  '2026-12-29','2026-12-30','2026-12-31',
+  '2027-01-01','2027-01-04','2027-01-05','2027-01-06',
+  '2027-01-07','2027-01-08'
+]);
 function incorporarFestivosOficiales(){
   if(!S.qIni||!S.qFin)return;
   const oficiales=[...FESTIVOS_SNACK_OFICIALES].filter(fecha=>{
-    const d=pd(fecha);return d&&d>=normDate(S.qIni)&&d<=normDate(S.qFin);
+    const d=normDate(pd(fecha));return d&&d>=normDate(S.qIni)&&d<=normDate(S.qFin);
   });
   S.festivos=[...new Set([...(S.festivos||[]),...oficiales])].sort();
   localStorage.setItem(festKey(),JSON.stringify(S.festivos));
@@ -815,7 +824,8 @@ function calcLectivos(ini,fin,h){
   const qIni=norm(S.qIni),entNorm=norm(ini);
   // Quien continúa desde la quincena anterior recibe snack desde el primer
   // día del periodo. En un alta nueva, el día de entrada queda excluido.
-  const esContinuacion=entNorm<qIni||Boolean(h?.origenCierre);
+  const entradaReal=normDate(pd(h?.fechaEntrada));
+  const esContinuacion=entNorm<=qIni&&(Boolean(h?.origenCierre)||(entradaReal&&entradaReal<qIni));
   const desdeDate=esContinuacion
     ?new Date(qIni)
     :new Date(entNorm.getFullYear(),entNorm.getMonth(),entNorm.getDate()+1);
@@ -828,7 +838,7 @@ function calcLectivos(ini,fin,h){
   let n=0;const d=new Date(desdeDate);
   while(d<=hasta){
     const dow=d.getDay(),iso=fmtISO(d);
-    if(dow!==0&&dow!==6&&!S.festivos.includes(iso)&&esDiaLectivoSnack(d,h,edadReferencia))n++;
+    if(dow!==0&&dow!==6&&!FESTIVOS_SNACK_OFICIALES.has(iso)&&!S.festivos.includes(iso)&&esDiaLectivoSnack(d,h,edadReferencia))n++;
     d.setDate(d.getDate()+1);
   }
   return n;
@@ -1703,14 +1713,16 @@ async function addFestivo(){
   document.getElementById('fFecha').value='';
   guardar();renderF();
 }
-async function remF(f){S.festivos=S.festivos.filter(x=>x!==f);await guardar();renderF();}
+async function remF(f){if(FESTIVOS_SNACK_OFICIALES.has(f))return;S.festivos=S.festivos.filter(x=>x!==f);await guardar();renderF();}
 function renderF(){
   const a=document.getElementById('fLista');
   if(!S.festivos.length){a.innerHTML='<span style="font-size:11px;color:var(--gray)">Sin festivos — añade los días festivos de la quincena</span>';return;}
   a.innerHTML=S.festivos.map(f=>{
     const d=pd(f);
     const txt=d?d.toLocaleDateString('es-ES',{weekday:'short',day:'2-digit',month:'short'}):f;
-    return `<span class="fpill">${txt}<button onclick="remF('${f}')">×</button></span>`;
+    return FESTIVOS_SNACK_OFICIALES.has(f)
+      ?`<span class="fpill" title="Calendario escolar oficial">${txt}</span>`
+      :`<span class="fpill">${txt}<button onclick="remF('${f}')">×</button></span>`;
   }).join('');
 }
 
